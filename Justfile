@@ -37,4 +37,8 @@ hooks-check source='':
 hooks-test:
     bash .githooks/test.sh
 
-check: hooks-check hooks-test
+# Run the PR form check in .github/workflows/pr-form.yml against fixture events.
+pr-form-test:
+    python3 -I tests/pr-form-test.py
+
+check: hooks-check hooks-test pr-form-test

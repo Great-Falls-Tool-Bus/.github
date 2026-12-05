@@ -2,6 +2,19 @@
 
 These rules apply across Great Falls Tool Bus. Consult the repository’s contributor guide and, where available, its Justfile for development commands and the gate.
 
+## The flow
+
+Work is tracked in Linear, in the Great Falls Tool Bus workspace, team `GRE`. Ask a maintainer for a seat.
+
+1. Start from a `GRE` issue in Todo. If none fits, ask for one.
+2. Fork the repository and install the hooks.
+3. Branch as `<type>/gre-<n>-<slug>`.
+4. Commit, signed, with a conventional subject.
+5. Run the checks.
+6. Open a pull request from your fork with the `Linear:` line. A maintainer lands it by squash, and the merge moves the issue to Done.
+
+A typo fix or a chore needs no issue. Until `GRE` issues exist, write `Linear: none` and a reason. A pull request opened before December 5, 2026 keeps its earlier id until it lands.
+
 ## Before you start
 
 Use Git 2.34 or later for SSH signing. Sign in to the GitHub CLI with `gh auth login` and register a signing key. Accept the organization invitation before forking a private repository.
@@ -31,7 +44,7 @@ Sync your fork and branch from its current main:
 
     gh repo sync <your-login>/<repo>-contrib --source Great-Falls-Tool-Bus/<repo>
     git fetch origin
-    git switch -c feat/short-slug origin/main
+    git switch -c feat/gre-12-short-slug origin/main
 
 ## Install the hooks
 
@@ -53,7 +66,7 @@ Where supplied, `just hooks-check` compares the installed hooks with the public 
 
 ## Branches
 
-Use a short kebab-case slug after `feat/`, `fix/`, `hotfix/`, `docs/`, `chore/` or `ci/`. For example, `feat/member-signup-copy`.
+Name the branch `<type>/gre-<n>-<slug>`. The type is `feat`, `fix`, `hotfix`, `docs`, `chore` or `ci`. The slug is short kebab-case. For example, `feat/gre-12-member-signup-copy`. A pull request with `Linear: none` uses `<type>/<slug>`.
 
 ## Commits
 
@@ -92,7 +105,19 @@ Push your branch to your fork and open a PR into upstream `main`:
     git push -u origin <branch>
     gh pr create --repo Great-Falls-Tool-Bus/<repo> --head <your-login>:<branch>
 
-Describe the change. Use a conventional subject for the title. Every repository lands PRs by squash, retaining the title and appending the PR number.
+Use a conventional subject for the title, with no issue id. Fill in the template:
+
+    Linear: fixes GRE-12
+
+    ## What changed
+
+    ## How tested
+
+One `GRE` id per PR. Write `Linear: part of GRE-12` for a PR that does part of the issue. Write `Linear: none` and a reason for a docs fix or a chore. Dependabot PRs are exempt. Keep "What changed" to 150 words. Put test output under "How tested".
+
+A maintainer lands each PR by squash, with the PR title and description as the commit message, so the `Linear:` line stays in the commit.
+
+The PR form check runs on `.github`, `cad`, `LA-Mesh` and `meta-public`. It reads the branch, the `Linear:` line, `GRE-NEW` and the length of "What changed". It needs no token, runs on fork PRs and is advisory. It skips pull requests opened before December 5, 2026.
 
 ## Run the checks
 
@@ -106,6 +131,18 @@ Agent tooling stays on your `<repo>-contrib` fork, on its `agents-overlay` branc
 - Scripts and receipts that exist to drive agent sessions, such as release sitting packets, gate scripts and merge receipt scripts.
 
 `tooling-paths.txt` in the shared hooks lists the enforced paths. Hooks, CI and the product's own features stay out of it. Each exception names one exact path, a ticket and a reason. In meta, `just upstream-tooling-audit` checks every default branch against the list on meta's default branch, and `just upstream-tooling-audit pr <repo> <number>` checks one PR before merge. Use `.git/info/exclude` for untracked files in your clone. You sign and answer for changes you submit.
+
+Agents never write to the `GRE` workspace directly. They write only through the checking service the maintainers run. Without it, an agent drafts and a person files. Every agent that writes for this organization follows these rules:
+
+    Volunteers read this workspace. Write for them.
+    File with a template. Fill the headings and add nothing.
+    Title: at most 70 characters. Description: at most 120 words.
+    Comment only to ask a question or report a block, in at most 40 words.
+    Never write notes, receipts, logs, plans, file lists or ids from another tracker.
+    Never add an "Agent notes" section.
+    Never write "I" or name an agent, a model or the software you run in.
+    Pull requests move status. Do not post it.
+    Keep notes in your own tracker or on your fork.
 
 ## How this text and the hooks are federated
 
