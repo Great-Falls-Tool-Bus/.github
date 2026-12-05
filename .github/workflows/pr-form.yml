@@ -1,0 +1,96 @@
+name: PR form
+
+# Checks the pull request form against CONTRIBUTING.md: the branch carries
+# the issue id, the body has exactly one Linear line, nothing says GRE-NEW
+# and "What changed" holds at most 150 words. It reads only the event
+# payload, so it needs no token and runs on fork pull requests. Each
+# organization repository calls it with a short workflow of its own.
+# GitHub Free cannot require it, so it is advisory.
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  pr-form:
+    name: PR form (advisory)
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check branch, Linear line and length
+        env:
+          # The one switch: "true" accepts TIN ids beside GRE ids for work
+          # already in flight. Set it to "false" once the first GRE issue
+          # exists.
+          ACCEPT_TIN: "true"
+        run: |
+          python3 - <<'PY'
+          import json, os, re, sys
+
+          event = json.load(open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8"))
+          pr = event.get("pull_request") or {}
+          branch = (pr.get("head") or {}).get("ref") or ""
+          author = (pr.get("user") or {}).get("login") or ""
+          title = pr.get("title") or ""
+          body = (pr.get("body") or "").replace("\r\n", "\n")
+
+          if author in ("dependabot[bot]", "renovate[bot]") or branch.startswith(("dependabot/", "renovate/")):
+              print("PR form: dependency bot, exempt.")
+              sys.exit(0)
+
+          prefixes = "GRE|TIN" if os.environ.get("ACCEPT_TIN") == "true" else "GRE"
+          types = "feat|fix|hotfix|docs|chore|ci"
+          slug = "[a-z0-9]+(?:-[a-z0-9]+)*"
+          text = re.sub(r"<!--.*?-->", "", body, flags=re.S)
+          errors = []
+
+          if re.search(r"GRE-NEW", "\n".join([title, body, branch]), re.I):
+              errors.append("Replace GRE-NEW with the id of a filed issue.")
+
+          lines = [l.strip() for l in text.split("\n") if re.match(r"\s*linear\s*:", l, re.I)]
+          issue = None
+          none = False
+          if len(lines) != 1:
+              errors.append(f"Write exactly one Linear line. Found {len(lines)}.")
+          else:
+              linked = re.fullmatch(rf"Linear: (?:fixes|part of) ((?:{prefixes})-[1-9][0-9]*)", lines[0])
+              none = re.fullmatch(r"Linear: none\b[ ,:.-]*\S.*", lines[0]) is not None
+              if linked:
+                  issue = linked.group(1)
+              elif not none:
+                  errors.append('Write the Linear line as "Linear: fixes GRE-n", "Linear: part of GRE-n" or "Linear: none" and a reason.')
+
+          if issue:
+              want = f"{issue.lower()}-{slug}"
+              if not re.fullmatch(rf"(?:{types})/{want}", branch):
+                  errors.append(f"Name the branch <type>/{issue.lower()}-<slug> to match the Linear line. It is {branch}.")
+          elif not re.fullmatch(rf"(?:{types})/{slug}", branch):
+              errors.append(f"Name the branch <type>/gre-<n>-<slug>, with type feat, fix, hotfix, docs, chore or ci. It is {branch}.")
+
+          section = re.search(r"^##[ \t]+What changed[ \t]*$(.*?)(?=^#{1,6}[ \t]|\Z)", text, re.M | re.S | re.I)
+          if not section:
+              errors.append('Add a "## What changed" section.')
+          else:
+              words = len(section.group(1).split())
+              if words == 0:
+                  errors.append('Say what changed under "## What changed".')
+              elif words > 150:
+                  errors.append(f'Keep "What changed" to 150 words. It has {words}.')
+
+          def escape(message):
+              return message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+
+          summary = os.environ.get("GITHUB_STEP_SUMMARY")
+          if errors:
+              for message in errors:
+                  print(f"::error title=PR form::{escape(message)}")
+              if summary:
+                  with open(summary, "a", encoding="utf-8") as out:
+                      out.write("PR form, advisory. See CONTRIBUTING.md.\n\n")
+                      out.writelines(f"- {message}\n" for message in errors)
+              sys.exit(1)
+          print("PR form: ok.")
+          PY
