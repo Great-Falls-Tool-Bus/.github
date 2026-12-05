@@ -11,9 +11,9 @@ Work is tracked in Linear, in the Great Falls Tool Bus workspace, team `GRE`. As
 3. Branch as `<type>/gre-<n>-<slug>`.
 4. Commit, signed, with a conventional subject.
 5. Run the checks.
-6. Open a pull request from your fork with the `Linear:` line. It lands by squash, and the merge moves the issue to Done.
+6. Open a pull request from your fork with the `Linear:` line. A maintainer lands it by squash, and the merge moves the issue to Done.
 
-A typo fix or a chore needs no issue. Work already in flight keeps its earlier id until it lands.
+A typo fix or a chore needs no issue. Until `GRE` issues exist, write `Linear: none` and a reason. A pull request opened before December 5, 2026 keeps its earlier id until it lands.
 
 ## Before you start
 
@@ -115,9 +115,9 @@ Use a conventional subject for the title, with no issue id. Fill in the template
 
 One `GRE` id per PR. Write `Linear: part of GRE-12` for a PR that does part of the issue. Write `Linear: none` and a reason for a docs fix or a chore. Dependabot PRs are exempt. Keep "What changed" to 150 words. Put test output under "How tested".
 
-Every repository lands PRs by squash. The squash message is the PR title and description, so the `Linear:` line stays in the commit.
+A maintainer lands each PR by squash, with the PR title and description as the commit message, so the `Linear:` line stays in the commit.
 
-Where a repository runs it, the PR form check reads the branch, the `Linear:` line, `GRE-NEW` and the length of "What changed". It needs no token, runs on fork PRs and is advisory.
+The PR form check runs on `.github`, `cad`, `LA-Mesh` and `meta-public`. It reads the branch, the `Linear:` line, `GRE-NEW` and the length of "What changed". It needs no token, runs on fork PRs and is advisory. It skips pull requests opened before December 5, 2026.
 
 ## Run the checks
 

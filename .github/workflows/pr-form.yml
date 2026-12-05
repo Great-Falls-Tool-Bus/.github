@@ -1,11 +1,12 @@
 name: PR form
 
 # Checks the pull request form against CONTRIBUTING.md: the branch carries
-# the issue id, the body has exactly one Linear line, nothing says GRE-NEW
-# and "What changed" holds at most 150 words. It reads only the event
-# payload, so it needs no token and runs on fork pull requests. Each
-# organization repository calls it with a short workflow of its own.
-# GitHub Free cannot require it, so it is advisory.
+# the issue id, the body has exactly one Linear line, the Linear line, title
+# and branch never say GRE-NEW and "What changed" holds at most 150 words. It
+# reads only the event payload, so it needs no token and runs on fork pull
+# requests. The cad, LA-Mesh and meta-public repositories call it with a short
+# workflow of their own. GitHub Free cannot require it, so it is advisory.
+# `just pr-form-test` runs this script against fixture events.
 
 on:
   pull_request:
@@ -21,56 +22,76 @@ jobs:
     timeout-minutes: 2
     steps:
       - name: Check branch, Linear line and length
-        env:
-          # The one switch: "true" accepts TIN ids beside GRE ids for work
-          # already in flight. Set it to "false" once the first GRE issue
-          # exists.
-          ACCEPT_TIN: "true"
         run: |
           python3 - <<'PY'
           import json, os, re, sys
+
+          # Pull requests opened before the GRE workspace took over keep
+          # their earlier id until they land, so the form does not apply.
+          CUTOFF = "2026-12-05T19:20:00Z"
+          BOTS = ("dependabot[bot]", "renovate[bot]")
+          TYPES = "feat|fix|hotfix|docs|chore|ci|build|perf|refactor|revert|style|test"
+          SLUG = "[a-z0-9][a-z0-9.-]*"
+          CLOSING = "fixes|fix|fixed|fixing|closes|close|closed|closing|resolves|resolve|resolved|resolving|completes|complete|completed|completing"
+          PARTIAL = "part of|ref|refs|references|related to|contributes to|towards|toward"
+          ISSUE = r"(?:https://linear\.app/great-falls-tool-bus/issue/)?(GRE-[1-9][0-9]*)(?:/[a-z0-9-]*)?"
 
           event = json.load(open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8"))
           pr = event.get("pull_request") or {}
           branch = (pr.get("head") or {}).get("ref") or ""
           author = (pr.get("user") or {}).get("login") or ""
+          created = pr.get("created_at") or ""
           title = pr.get("title") or ""
           body = (pr.get("body") or "").replace("\r\n", "\n")
 
-          if author in ("dependabot[bot]", "renovate[bot]") or branch.startswith(("dependabot/", "renovate/")):
+          if author in BOTS:
               print("PR form: dependency bot, exempt.")
               sys.exit(0)
+          if created and created < CUTOFF:
+              print("PR form: opened before the GRE form, exempt.")
+              sys.exit(0)
 
-          prefixes = "GRE|TIN" if os.environ.get("ACCEPT_TIN") == "true" else "GRE"
-          types = "feat|fix|hotfix|docs|chore|ci"
-          slug = "[a-z0-9]+(?:-[a-z0-9]+)*"
+          # Drop HTML comments and fenced code blocks before reading the form.
           text = re.sub(r"<!--.*?-->", "", body, flags=re.S)
+          kept, fence = [], None
+          for line in text.split("\n"):
+              mark = re.match(r"\s*(`{3,}|~{3,})", line)
+              if fence is None and mark:
+                  fence = mark.group(1)
+              elif fence is not None:
+                  if line.strip().startswith(fence):
+                      fence = None
+              else:
+                  kept.append(line)
+          text = "\n".join(kept)
           errors = []
 
-          if re.search(r"GRE-NEW", "\n".join([title, body, branch]), re.I):
+          lines = [l.strip() for l in text.split("\n") if re.match(r"\s*linear\s*:", l, re.I)]
+          if re.search(r"GRE-NEW", "\n".join([title, branch, *lines]), re.I):
               errors.append("Replace GRE-NEW with the id of a filed issue.")
 
-          lines = [l.strip() for l in text.split("\n") if re.match(r"\s*linear\s*:", l, re.I)]
           issue = None
-          none = False
           if len(lines) != 1:
               errors.append(f"Write exactly one Linear line. Found {len(lines)}.")
           else:
-              linked = re.fullmatch(rf"Linear: (?:fixes|part of) ((?:{prefixes})-[1-9][0-9]*)", lines[0])
-              none = re.fullmatch(r"Linear: none\b[ ,:.-]*\S.*", lines[0]) is not None
+              linked = re.fullmatch(rf"linear:\s*(?:(?:{CLOSING}|{PARTIAL})\s+)?{ISSUE}\.?", lines[0], re.I)
+              none = re.fullmatch(r"linear:\s*none\b[ ,:.-]*\S.*", lines[0], re.I)
               if linked:
-                  issue = linked.group(1)
+                  issue = linked.group(1).upper()
               elif not none:
                   errors.append('Write the Linear line as "Linear: fixes GRE-n", "Linear: part of GRE-n" or "Linear: none" and a reason.')
 
           if issue:
-              want = f"{issue.lower()}-{slug}"
-              if not re.fullmatch(rf"(?:{types})/{want}", branch):
+              if not re.fullmatch(rf"(?:{TYPES})/{issue.lower()}-{SLUG}", branch):
                   errors.append(f"Name the branch <type>/{issue.lower()}-<slug> to match the Linear line. It is {branch}.")
-          elif not re.fullmatch(rf"(?:{types})/{slug}", branch):
-              errors.append(f"Name the branch <type>/gre-<n>-<slug>, with type feat, fix, hotfix, docs, chore or ci. It is {branch}.")
+          elif not re.fullmatch(rf"(?:{TYPES})/{SLUG}", branch):
+              errors.append(f"Name the branch <type>/gre-<n>-<slug>, or <type>/<slug> with Linear: none. It is {branch}.")
+          elif re.search(r"/gre-[0-9]+(?:-|$)", branch, re.I):
+              errors.append("The branch names a GRE issue. Put that id on the Linear line.")
 
-          section = re.search(r"^##[ \t]+What changed[ \t]*$(.*?)(?=^#{1,6}[ \t]|\Z)", text, re.M | re.S | re.I)
+          heading = r"(?:#{2,3}[ \t]+What changed[ \t]*:?|\*\*What changed:?\*\*:?)[ \t]*"
+          following = r"^#{1,6}[ \t]|^\*\*[^*\n]+\*\*:?[ \t]*$"
+          section = re.search(rf"^{heading}$(.*?)(?={following}|\Z)", text, re.M | re.S | re.I)
           if not section:
               errors.append('Add a "## What changed" section.')
           else:
